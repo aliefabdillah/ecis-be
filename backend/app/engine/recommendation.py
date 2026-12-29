@@ -1,19 +1,19 @@
 from datetime import date
 from decimal import Decimal, localcontext
 
+from pydantic import Field
+
 from app.engine.employee_scoring import calculate_score
 from app.engine.financial_analysis import available_raise_budget, money
-from app.engine.salary_benchmark import market_range
-from app.engine.salary_grade import intersect_ranges
 from app.engine.simulation import simulate
 from app.engine.wage_validation import applicable_basic_floor
 from app.schemas.common import Schema
 from app.schemas.company import CompanyOut, FinancialOut, GradeOut, LocationOut, PolicyOut
 from app.schemas.employee import AssessmentOut, Criteria, EmployeeOut, SalaryOut, WeightOut
 from app.schemas.master_data import BenchmarkOut, WageOut, WageRuleOut
-from app.schemas.recommendation import RecommendationResult, SourceRef
+from app.schemas.recommendation import RecommendationResult, SalaryRange, SourceRef
 
-ENGINE_VERSION = "ecis-rules-0.1.0"
+ENGINE_VERSION = "ecis-rules-0.2.0"
 
 
 class EngineInput(Schema):
@@ -27,7 +27,7 @@ class EngineInput(Schema):
     grade: GradeOut | None
     policies: list[PolicyOut]
     weights: list[WeightOut]
-    benchmarks: list[BenchmarkOut]
+    benchmarks: list[BenchmarkOut] = Field(default_factory=list)
     wages: list[WageOut]
     wage_rules: list[WageRuleOut]
 
@@ -127,26 +127,12 @@ def _recommend(i: EngineInput, input_version: str) -> RecommendationResult:
     if policy:
         result.rule_version = policy.rule_version
         result.source_refs.append(source("policy", policy, policy.rule_version))
-        result.market_range, refs, issue = market_range(
-            i.benchmarks,
-            industry=i.company.industry,
-            job_position_id=i.employee.job_position_id,
-            job_level_id=i.employee.job_level_id,
-            region_id=i.location.city_id or i.location.province_id,
-            as_of=i.as_of_date,
-            lower=policy.lower_percentile,
-            upper=policy.upper_percentile,
-        )
-        if issue:
-            (conflicts if issue == "BENCHMARK_SELECTION_AMBIGUOUS" else missing).append(issue)
-        result.source_refs.extend(
-            source("benchmark", row, row.source_version, row.source) for row in refs
-        )
-        if grade and result.market_range:
+        if grade:
             minimum = max(grade.minimum, policy.internal_minimum or Decimal("0"))
-            result.fair_range = intersect_ranges(result.market_range, minimum, grade.maximum)
-            if result.fair_range is None:
-                conflicts.append("MARKET_GRADE_BANDS_DO_NOT_OVERLAP")
+            if minimum <= grade.maximum:
+                result.fair_range = SalaryRange(minimum=minimum, maximum=grade.maximum)
+            else:
+                conflicts.append("INTERNAL_MINIMUM_EXCEEDS_GRADE_MAXIMUM")
         if policy.placement_status != "APPROVED":
             conflicts.append("SALARY_PLACEMENT_UNAPPROVED")
         if not policy.equity_approved:

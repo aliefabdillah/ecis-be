@@ -117,7 +117,7 @@ Reads require any authenticated user. Global master-data writes require `is_plat
 |---|---|
 | `/master/regions` | `parent_id`, `kind` |
 | `/master/minimum-wages` | `region_id`, `sector`, `as_of_date`, `type`, `verification_status` |
-| `/master/salary-benchmarks` | `region_id`, `industry`, `job_position_id`, `job_level_id`, `as_of_date`, `basis`, `verification_status` |
+| `/master/salary-benchmarks` | Deprecated; no longer used by recommendation generation |
 | `/master/industries` | — (`code`, `name`) |
 | `/master/job-positions`, `/master/job-levels` | — (`code`, `name`) |
 | `/master/wage-rules` | `region_id`, `as_of_date` |
@@ -155,10 +155,14 @@ financial period must cover `as_of_date`; all IDs must belong to the company. Ge
 inputs from the database and compares their fingerprint to `input_version`; mismatch → 409.
 
 `RecommendationOut` fields: `id`, `company_id`, `employee_id`, `created_at`, `saved_at`, `version`,
-`score`, `breakdown`, `market_range`, `fair_range`, `affordable_salary`, `recommended_salary`,
+`score`, `breakdown`, `market_range` (always `null` for new recommendations), `fair_range`, `affordable_salary`, `recommended_salary`,
 `current_salary`, `gap`, `financial_impact`, `reasons`, `warnings`, `source_refs`, `rule_version`,
 `weight_version`, `engine_version`, `input_version`, `status`
 (`READY` | `REVIEW_REQUIRED` | `INSUFFICIENT_DATA`).
+
+New recommendations use salary grade plus compensation policy internal minimum for `fair_range`;
+salary benchmarks are not loaded or required. Existing recommendation snapshots may still contain
+their historical `market_range`.
 
 `FinancialImpact`/`SimulationOut` fields: `monthly_salary_delta`, `annualized_salary_delta`,
 `projected_annual_payroll`, `projected_payroll_ratio`, `projected_remaining_budget`,

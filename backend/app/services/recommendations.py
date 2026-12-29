@@ -11,7 +11,7 @@ from app.models import entities as m
 from app.repositories.store import Repository
 from app.schemas.company import CompanyOut, FinancialOut, GradeOut, LocationOut, PolicyOut
 from app.schemas.employee import AssessmentOut, EmployeeOut, SalaryOut, WeightOut
-from app.schemas.master_data import BenchmarkOut, WageOut, WageRuleOut
+from app.schemas.master_data import WageOut, WageRuleOut
 from app.schemas.recommendation import (
     BatchSimulationOut,
     RecommendationOut,
@@ -76,14 +76,6 @@ class RecommendationService:
             job_position_id=employee.job_position_id,
             rubric_version=assessment.rubric_version,
         )
-        benchmarks = self.repo.effective(
-            m.SalaryBenchmark,
-            request.as_of_date,
-            industry=company.industry,
-            job_position_id=employee.job_position_id,
-            job_level_id=employee.job_level_id,
-            region_id=location.city_id or location.province_id,
-        )
         rules = [
             self.repo.reference(m.WageRule, rule_id)
             for rule_id in sorted({p.wage_rule_id for p in policies if p.wage_rule_id})
@@ -110,7 +102,7 @@ class RecommendationService:
             grade=GradeOut.model_validate(grade) if grade else None,
             policies=[PolicyOut.model_validate(p) for p in policies],
             weights=[WeightOut.model_validate(w) for w in weights],
-            benchmarks=[BenchmarkOut.model_validate(b) for b in benchmarks],
+            benchmarks=[],
             wage_rules=[WageRuleOut.model_validate(r) for r in rules],
             wages=[WageOut.model_validate(wages[key]) for key in sorted(wages)],
         )

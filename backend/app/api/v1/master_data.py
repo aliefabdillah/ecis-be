@@ -90,7 +90,7 @@ def create_wage(data: WageCreate, repo: Repo, request: Request):
     return CatalogService(repo, request.state.request_id).create_master(m.RegionalMinimumWage, data)
 
 
-@router.get("/salary-benchmarks", response_model=Page[BenchmarkOut])
+@router.get("/salary-benchmarks", response_model=Page[BenchmarkOut], deprecated=True)
 def benchmarks(
     repo: Repo,
     paging: Paging,
@@ -116,7 +116,7 @@ def benchmarks(
     )
 
 
-@router.post("/salary-benchmarks", response_model=BenchmarkOut, status_code=201)
+@router.post("/salary-benchmarks", response_model=BenchmarkOut, status_code=201, deprecated=True)
 def create_benchmark(data: BenchmarkCreate, repo: Repo, request: Request):
     return CatalogService(repo, request.state.request_id).create_master(m.SalaryBenchmark, data)
 

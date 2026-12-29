@@ -232,10 +232,10 @@ def test_draft_placement_has_range_without_amount(inputs):
     assert result.recommended_salary is None
 
 
-def test_missing_benchmark(inputs):
+def test_missing_benchmark_is_allowed(inputs):
     inputs.benchmarks = []
     result = recommend(inputs, "a" * 64)
-    assert result.status == "INSUFFICIENT_DATA"
+    assert result.status == "READY"
     assert result.market_range is None
 
 
@@ -269,13 +269,12 @@ def test_master_reference_inputs_default_to_verified():
     assert WageRuleCreate.model_fields["approval_reference"].default == "AUTO-APPROVED"
 
 
-def test_non_overlapping_ranges(inputs):
-    inputs.grade.minimum = D("13000000")
-    inputs.grade.midpoint = D("14000000")
-    inputs.grade.maximum = D("15000000")
+def test_internal_minimum_above_grade_requires_review(inputs):
+    inputs.policies[0].internal_minimum = D("16000000")
     result = recommend(inputs, "a" * 64)
     assert result.status == "REVIEW_REQUIRED"
     assert result.fair_range is None
+    assert "INTERNAL_MINIMUM_EXCEEDS_GRADE_MAXIMUM" in result.warnings
 
 
 def test_budget_preserves_fair_range(inputs):
@@ -297,21 +296,11 @@ def test_no_automatic_reduction(inputs):
     assert "AUTOMATIC_SALARY_REDUCTION_BLOCKED" in result.warnings
 
 
-@pytest.mark.parametrize(
-    "field,value",
-    [
-        ("basis", "ANNUAL_BASIC"),
-        ("industry", "OTHER"),
-        ("verification_status", "UNVERIFIED"),
-        ("synthetic", True),
-        ("effective_end", date(2025, 12, 31)),
-        ("region_id", uuid4()),
-    ],
-)
-def test_benchmark_comparability(inputs, field, value):
-    for benchmark in inputs.benchmarks:
-        setattr(benchmark, field, value)
-    assert recommend(inputs, "a" * 64).status == "INSUFFICIENT_DATA"
+def test_benchmark_data_is_ignored(inputs):
+    inputs.benchmarks = []
+    result = recommend(inputs, "a" * 64)
+    assert result.status == "READY"
+    assert result.market_range is None
 
 
 def test_wage_conditions_and_components(inputs):
@@ -358,16 +347,15 @@ def test_negative_financial_signals_require_review(inputs):
     assert {"NEGATIVE_NET_PROFIT", "NEGATIVE_CASH_FLOW"} <= set(result.warnings)
 
 
-def test_ambiguous_benchmark_sources_require_review(inputs):
+def test_ambiguous_benchmark_sources_are_ignored(inputs):
     inputs.benchmarks += [
         row.model_copy(update={"id": uuid4(), "source": "https://example.invalid/second-market"})
         for row in inputs.benchmarks
     ]
     result = recommend(inputs, "a" * 64)
-    assert result.status == "REVIEW_REQUIRED"
+    assert result.status == "READY"
     assert result.market_range is None
-    assert "BENCHMARK_SELECTION_AMBIGUOUS" in result.warnings
-    assert result.recommended_salary is None
+    assert result.recommended_salary is not None
 
 
 def test_synthetic_company_cannot_be_ready(inputs):
