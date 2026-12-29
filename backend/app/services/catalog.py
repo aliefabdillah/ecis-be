@@ -159,6 +159,11 @@ class CatalogService:
     def create_master(self, model, data):
         self.repo.platform_superadmin()
         values = data.model_dump()
+        if model in {m.RegionalMinimumWage, m.SalaryBenchmark, m.WageRule}:
+            values["verification_status"] = "VERIFIED"
+        if model == m.WageRule:
+            values["approval_status"] = "APPROVED"
+            values["approval_reference"] = f"AUTO-APPROVED:{values['rule_version']}"
         for field in ("source", "source_url"):
             if field in values:
                 values[field] = str(values[field])

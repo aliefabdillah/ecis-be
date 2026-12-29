@@ -181,7 +181,7 @@ class WageRule(Record, Effective, Base):
     approval_status: Mapped[str] = mapped_column(String(20), default="DRAFT")
     approval_reference: Mapped[str | None] = mapped_column(Text)
     source_url: Mapped[str] = mapped_column(Text)
-    verification_status: Mapped[str] = mapped_column(String(20), default="UNVERIFIED")
+    verification_status: Mapped[str] = mapped_column(String(20), default="VERIFIED")
     synthetic: Mapped[bool] = mapped_column(Boolean, default=False)
     rule_version: Mapped[str] = mapped_column(String(100))
 
@@ -375,7 +375,7 @@ class RegionalMinimumWage(Record, Effective, Base):
     year: Mapped[int] = mapped_column(Integer)
     source_url: Mapped[str] = mapped_column(Text)
     source_version: Mapped[str] = mapped_column(String(100))
-    verification_status: Mapped[str] = mapped_column(String(20), default="UNVERIFIED")
+    verification_status: Mapped[str] = mapped_column(String(20), default="VERIFIED")
     synthetic: Mapped[bool] = mapped_column(Boolean, default=False)
 
 
@@ -401,7 +401,7 @@ class SalaryBenchmark(Record, Effective, Base):
     source: Mapped[str] = mapped_column(Text)
     source_version: Mapped[str] = mapped_column(String(100))
     sample_size: Mapped[int] = mapped_column(Integer)
-    verification_status: Mapped[str] = mapped_column(String(20), default="UNVERIFIED")
+    verification_status: Mapped[str] = mapped_column(String(20), default="VERIFIED")
     synthetic: Mapped[bool] = mapped_column(Boolean, default=False)
 
 

@@ -54,6 +54,7 @@ class Reference(EffectiveSchema):
 
 
 class WageCreate(Reference):
+    verification_status: Literal["UNVERIFIED", "VERIFIED"] = "VERIFIED"
     region_id: UUID
     sector: Code | None = None
     type: Literal["UMP", "UMK", "UMSK"]
@@ -68,6 +69,7 @@ class WageOut(WageCreate, RecordOut):
 
 
 class BenchmarkCreate(Reference):
+    verification_status: Literal["UNVERIFIED", "VERIFIED"] = "VERIFIED"
     industry: Code
     job_position_id: UUID
     job_level_id: UUID
@@ -87,6 +89,7 @@ class BenchmarkOut(BenchmarkCreate, RecordOut):
 
 
 class WageRuleCreate(Reference):
+    verification_status: Literal["UNVERIFIED", "VERIFIED"] = "VERIFIED"
     region_id: UUID
     sector: Code | None = None
     employment_status: Literal["PERMANENT", "CONTRACT", "PART_TIME", "PROBATION"]
@@ -96,8 +99,10 @@ class WageRuleCreate(Reference):
     max_tenure_months: int | None = Field(default=None, ge=0)
     wage_type: Literal["UMP", "UMK", "UMSK"]
     components: Literal["BASIC", "BASIC_FIXED"]
-    approval_status: Literal["DRAFT", "APPROVED"] = "DRAFT"
-    approval_reference: str | None = Field(default=None, min_length=1, max_length=2000)
+    approval_status: Literal["DRAFT", "APPROVED"] = "APPROVED"
+    approval_reference: str | None = Field(
+        default="AUTO-APPROVED", min_length=1, max_length=2000
+    )
     source_url: HttpUrl
     rule_version: Code
 

@@ -7,7 +7,14 @@ import pytest
 from app.engine.recommendation import EngineInput, recommend
 from app.schemas.company import CompanyOut, FinancialOut, GradeOut, LocationOut, PolicyOut
 from app.schemas.employee import AssessmentOut, EmployeeOut, SalaryOut, WeightOut
-from app.schemas.master_data import BenchmarkOut, WageOut, WageRuleOut
+from app.schemas.master_data import (
+    BenchmarkCreate,
+    BenchmarkOut,
+    WageCreate,
+    WageOut,
+    WageRuleCreate,
+    WageRuleOut,
+)
 
 D = Decimal
 
@@ -237,6 +244,29 @@ def test_unverified_wage(inputs):
     result = recommend(inputs, "a" * 64)
     assert result.status == "REVIEW_REQUIRED"
     assert result.recommended_salary is None
+
+
+def test_wage_input_defaults_to_verified():
+    wage = WageOut(
+        **record(
+            region_id=uuid4(),
+            type="UMK",
+            amount=D("5000000"),
+            year=2027,
+            source_url="https://example.invalid/wage",
+            source_version="2027",
+            effective_start=date(2027, 1, 1),
+        )
+    )
+    assert wage.verification_status == "VERIFIED"
+
+
+def test_master_reference_inputs_default_to_verified():
+    assert WageCreate.model_fields["verification_status"].default == "VERIFIED"
+    assert WageRuleCreate.model_fields["verification_status"].default == "VERIFIED"
+    assert BenchmarkCreate.model_fields["verification_status"].default == "VERIFIED"
+    assert WageRuleCreate.model_fields["approval_status"].default == "APPROVED"
+    assert WageRuleCreate.model_fields["approval_reference"].default == "AUTO-APPROVED"
 
 
 def test_non_overlapping_ranges(inputs):
