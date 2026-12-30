@@ -98,7 +98,7 @@ separate `users.is_platform_admin` and `users.is_platform_superadmin` flags, not
 | `PATCH /companies/{id}` | write | Partial update merged/validated against creation schema; increments `version` |
 | `DELETE /companies/{id}` | platform superadmin | Soft-deactivates the company and all memberships; tenant data and audit history are retained |
 | `GET/POST /companies/{id}/locations` | read / write | Province must be a province; city must belong to it |
-| `GET/POST /companies/{id}/financials` | read / write | Append-only financial periods; non-negative revenue, payroll, budget, operating cost and committed raises; profit, cash flow and growth may be negative |
+| `GET/POST/PATCH/DELETE /companies/{id}/financials` | read / write / delete | Financial periods; non-negative revenue, payroll, budget, operating cost and committed raises; profit, cash flow and growth may be negative |
 | `GET /companies/{id}/metrics` | read | `as_of_date` or explicit `financial_period_id`; see Financial metrics below |
 | `GET/POST /companies/{id}/compensation-policies` | read / manage | Effective-dated; approved flags/placement/proration require `approval_reference` |
 | `GET/POST /companies/{id}/salary-grades` | read / manage | `minimum ≤ midpoint ≤ maximum`; `approved` requires `approval_reference` |

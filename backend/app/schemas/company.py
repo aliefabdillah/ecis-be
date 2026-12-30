@@ -61,6 +61,13 @@ class LocationCreate(Schema):
     work_mode: Literal["ONSITE", "HYBRID", "REMOTE"]
 
 
+class LocationPatch(Schema):
+    province_id: UUID | None = None
+    city_id: UUID | None = None
+    name: Name | None = None
+    work_mode: Literal["ONSITE", "HYBRID", "REMOTE"] | None = None
+
+
 class LocationOut(LocationCreate, RecordOut):
     company_id: UUID
 
@@ -85,6 +92,22 @@ class FinancialCreate(Schema):
         if self.period_end < self.period_start:
             raise ValueError("period_end must not precede period_start")
         return self
+
+
+class FinancialPatch(Schema):
+    period_start: date | None = None
+    period_end: date | None = None
+    annual_revenue: NonnegativeMoney | None = None
+    annual_net_profit: Money | None = None
+    monthly_payroll: NonnegativeMoney | None = None
+    annual_payroll_budget: NonnegativeMoney | None = None
+    cash_flow: Money | None = None
+    operating_cost: NonnegativeMoney | None = None
+    growth: Percent | None = None
+    projected_revenue: NonnegativeMoney | None = None
+    committed_annual_raises: NonnegativeMoney | None = None
+    payroll_includes_active_employees: bool | None = None
+    basis: Literal["MONTHLY_BASIC", "MONTHLY_TOTAL"] | None = None
 
 
 class FinancialOut(FinancialCreate, RecordOut):
@@ -137,6 +160,26 @@ class PolicyCreate(EffectiveSchema):
         return self
 
 
+class PolicyPatch(Schema):
+    effective_start: date | None = None
+    effective_end: date | None = None
+    internal_minimum: NonnegativeMoney | None = None
+    target_percentile: Score | None = None
+    lower_percentile: Score | None = None
+    upper_percentile: Score | None = None
+    review_cycle: Code | None = None
+    max_regular_raise_pct: Percent | None = Field(default=None, ge=0)
+    annual_raise_budget: NonnegativeMoney | None = None
+    rule_version: Code | None = None
+    placement_status: Literal["DRAFT", "APPROVED"] | None = None
+    placement_formula: Literal["LINEAR"] | None = None
+    approval_reference: str | None = Field(default=None, min_length=1, max_length=2000)
+    capacity_approved: bool | None = None
+    equity_approved: bool | None = None
+    proration: Literal["UNCONFIGURED", "FULL_MONTHS"] | None = None
+    wage_rule_id: UUID | None = None
+
+
 class PolicyOut(PolicyCreate, RecordOut):
     company_id: UUID
 
@@ -160,6 +203,21 @@ class GradeCreate(EffectiveSchema):
         if self.approved and not self.approval_reference:
             raise ValueError("Approved grades require an approval reference")
         return self
+
+
+class GradePatch(Schema):
+    effective_start: date | None = None
+    effective_end: date | None = None
+    code: Code | None = None
+    job_position_id: UUID | None = None
+    job_level_id: UUID | None = None
+    minimum: NonnegativeMoney | None = None
+    midpoint: NonnegativeMoney | None = None
+    maximum: NonnegativeMoney | None = None
+    basis: Literal["MONTHLY_BASIC"] | None = None
+    currency: Literal["IDR"] | None = None
+    approved: bool | None = None
+    approval_reference: str | None = Field(default=None, min_length=1, max_length=2000)
 
 
 class GradeOut(GradeCreate, RecordOut):

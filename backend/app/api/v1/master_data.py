@@ -25,7 +25,14 @@ router = APIRouter(prefix="/master", tags=["Master data"])
 
 @router.get("/regions", response_model=Page[RegionOut])
 def regions(repo: Repo, paging: Paging, parent_id: UUID | None = None, kind: str | None = None):
-    return repo.master_page(m.Region, paging.limit, paging.offset, parent_id=parent_id, kind=kind)
+    return repo.master_page(
+        m.Region,
+        paging.limit,
+        paging.offset,
+        alphabetical=True,
+        parent_id=parent_id,
+        kind=kind,
+    )
 
 
 @router.post("/regions", response_model=RegionOut, status_code=201)
@@ -35,7 +42,7 @@ def create_region(data: RegionCreate, repo: Repo, request: Request):
 
 @router.get("/industries", response_model=Page[NamedOut])
 def industries(repo: Repo, paging: Paging):
-    return repo.master_page(m.Industry, paging.limit, paging.offset)
+    return repo.master_page(m.Industry, paging.limit, paging.offset, alphabetical=True)
 
 
 @router.post("/industries", response_model=NamedOut, status_code=201)
@@ -45,7 +52,7 @@ def create_industry(data: NamedCreate, repo: Repo, request: Request):
 
 @router.get("/job-positions", response_model=Page[NamedOut])
 def positions(repo: Repo, paging: Paging):
-    return repo.master_page(m.JobPosition, paging.limit, paging.offset)
+    return repo.master_page(m.JobPosition, paging.limit, paging.offset, alphabetical=True)
 
 
 @router.post("/job-positions", response_model=NamedOut, status_code=201)
@@ -55,7 +62,7 @@ def create_position(data: NamedCreate, repo: Repo, request: Request):
 
 @router.get("/job-levels", response_model=Page[NamedOut])
 def levels(repo: Repo, paging: Paging):
-    return repo.master_page(m.JobLevel, paging.limit, paging.offset)
+    return repo.master_page(m.JobLevel, paging.limit, paging.offset, alphabetical=True)
 
 
 @router.post("/job-levels", response_model=NamedOut, status_code=201)

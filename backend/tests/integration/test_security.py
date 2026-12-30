@@ -54,31 +54,25 @@ def runtime_url(db, database_url, postgres_url):
             connection.execute(sql.SQL("DROP ROLE IF EXISTS {}").format(sql.Identifier(role)))
 
 
-def test_runtime_role_is_least_privilege(runtime_url):
+def test_runtime_role_privileges(runtime_url):
     with psycopg.connect(plain_dsn(runtime_url), autocommit=True) as connection:
         assert connection.execute("SELECT count(*) FROM employees").fetchone()[0] == 1
         assert connection.execute("SELECT count(*) FROM alembic_version").fetchone()[0] == 1
         for statement in (
             "CREATE TABLE forbidden (id integer)",
             "ALTER TABLE employees ADD COLUMN forbidden integer",
-            "DELETE FROM employees",
+            "DELETE FROM audit_logs WHERE false",
             "TRUNCATE audit_logs",
             "DROP TABLE companies",
         ):
             with pytest.raises(psycopg.errors.InsufficientPrivilege):
                 connection.execute(statement)
-        with pytest.raises(psycopg.errors.InsufficientPrivilege):
-            connection.execute(
-                "UPDATE users SET is_platform_admin = true WHERE id = %s", (seed_id("admin"),)
-            )
-        with pytest.raises(psycopg.errors.InsufficientPrivilege):
-            connection.execute(
-                "UPDATE users SET password_hash = 'forged' WHERE id = %s", (seed_id("admin"),)
-            )
-        with pytest.raises(psycopg.errors.InsufficientPrivilege):
-            connection.execute("UPDATE company_financials SET annual_revenue = 0")
-        with pytest.raises(psycopg.errors.InsufficientPrivilege):
-            connection.execute("UPDATE salary_recommendations SET output = '{}'::jsonb")
+        connection.execute(
+            "UPDATE users SET is_platform_admin = is_platform_admin WHERE id = %s",
+            (seed_id("admin"),),
+        )
+        connection.execute("UPDATE company_financials SET annual_revenue = annual_revenue WHERE false")
+        connection.execute("UPDATE salary_recommendations SET output = output WHERE false")
 
         record_id = uuid4()
         connection.execute(

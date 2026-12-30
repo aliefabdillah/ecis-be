@@ -7,8 +7,16 @@ from app.core.exceptions import AppError
 from app.engine.financial_analysis import financial_metrics
 from app.models import entities as m
 from app.repositories.store import Repository
-from app.schemas.company import CompanyCreate, FinancialOut, MetricsOut
-from app.schemas.employee import EmployeeCreate
+from app.schemas.company import (
+    CompanyCreate,
+    FinancialCreate,
+    FinancialOut,
+    GradeCreate,
+    LocationCreate,
+    MetricsOut,
+    PolicyCreate,
+)
+from app.schemas.employee import AssessmentCreate, EmployeeCreate, SalaryCreate, WeightCreate
 
 
 class CatalogService:
@@ -82,8 +90,55 @@ class CatalogService:
             basis=financial.basis,
         )
 
-    def create_location(self, company_id, data):
+    def patch_financial(self, company_id, financial_id, data):
         self.repo.company(company_id, "write")
+        financial = self.repo.same_company(m.CompanyFinancial, financial_id, company_id)
+        values = data.model_dump(exclude_unset=True)
+        current = FinancialCreate.model_validate(financial).model_dump()
+        try:
+            FinancialCreate.model_validate(current | values)
+        except ValidationError as exc:
+            raise AppError(
+                422, "INVALID_UPDATE", "Update makes financial fields invalid"
+            ) from exc
+        for field, value in values.items():
+            setattr(financial, field, value)
+        self.repo.session.flush()
+        self.repo.audit("company_financials.update", financial, self.request_id, values)
+        return financial
+
+    def delete_financial(self, company_id, financial_id):
+        self.repo.company(company_id, "write")
+        financial = self.repo.same_company(m.CompanyFinancial, financial_id, company_id)
+        self.repo.audit("company_financials.delete", financial, self.request_id, ["id"])
+        self.repo.session.delete(financial)
+        self.repo.session.flush()
+
+    def patch_policy(self, company_id, policy_id, data):
+        self.repo.company(company_id, "manage")
+        policy = self.repo.same_company(m.CompensationPolicy, policy_id, company_id)
+        values = data.model_dump(exclude_unset=True)
+        current = PolicyCreate.model_validate(policy).model_dump()
+        try:
+            PolicyCreate.model_validate(current | values)
+        except ValidationError as exc:
+            raise AppError(422, "INVALID_UPDATE", "Update makes policy fields invalid") from exc
+        if values.get("wage_rule_id"):
+            self.repo.reference(m.WageRule, values["wage_rule_id"])
+        for field, value in values.items():
+            setattr(policy, field, value)
+        self.repo.session.flush()
+        self.repo.audit("compensation_policies.update", policy, self.request_id, values)
+        return policy
+
+    def delete_policy(self, company_id, policy_id):
+        self.repo.company(company_id, "manage")
+        policy = self.repo.same_company(m.CompensationPolicy, policy_id, company_id)
+        self.repo.audit("compensation_policies.delete", policy, self.request_id, ["id"])
+        self.repo.session.delete(policy)
+        self.repo.session.flush()
+
+    def _validate_location(self, data):
         province = self.repo.reference(m.Region, data.province_id)
         if province.kind != "PROVINCE":
             raise AppError(422, "INVALID_REGION", "province_id must identify a province")
@@ -91,9 +146,36 @@ class CatalogService:
             city = self.repo.reference(m.Region, data.city_id)
             if city.parent_id != province.id or city.kind == "PROVINCE":
                 raise AppError(422, "INVALID_REGION", "City must belong to the province")
+
+    def create_location(self, company_id, data):
+        self.repo.company(company_id, "write")
+        self._validate_location(data)
         return self._create(
             m.CompanyLocation, data.model_dump() | {"company_id": company_id}, "location.create"
         )
+
+    def patch_location(self, company_id, location_id, data):
+        self.repo.company(company_id, "write")
+        location = self.repo.same_company(m.CompanyLocation, location_id, company_id)
+        values = data.model_dump(exclude_unset=True)
+        current = LocationCreate.model_validate(location).model_dump()
+        try:
+            merged = LocationCreate.model_validate(current | values)
+        except ValidationError as exc:
+            raise AppError(422, "INVALID_UPDATE", "Update makes location fields invalid") from exc
+        self._validate_location(merged)
+        for field, value in values.items():
+            setattr(location, field, value)
+        self.repo.session.flush()
+        self.repo.audit("company_locations.update", location, self.request_id, values)
+        return location
+
+    def delete_location(self, company_id, location_id):
+        self.repo.company(company_id, "write")
+        location = self.repo.same_company(m.CompanyLocation, location_id, company_id)
+        self.repo.audit("company_locations.delete", location, self.request_id, ["id"])
+        self.repo.session.delete(location)
+        self.repo.session.flush()
 
     def company_history(self, model, company_id, data):
         self.repo.company(
@@ -112,6 +194,57 @@ class CatalogService:
         return self._create(
             model, values | {"company_id": company_id}, f"{model.__tablename__}.create"
         )
+
+    def patch_grade(self, company_id, grade_id, data):
+        self.repo.company(company_id, "manage")
+        grade = self.repo.same_company(m.SalaryGrade, grade_id, company_id)
+        values = data.model_dump(exclude_unset=True)
+        current = GradeCreate.model_validate(grade).model_dump()
+        try:
+            GradeCreate.model_validate(current | values)
+        except ValidationError as exc:
+            raise AppError(422, "INVALID_UPDATE", "Update makes grade fields invalid") from exc
+        for field in ("job_position_id", "job_level_id"):
+            if values.get(field):
+                self.repo.reference(
+                    m.JobPosition if field == "job_position_id" else m.JobLevel, values[field]
+                )
+        for field, value in values.items():
+            setattr(grade, field, value)
+        self.repo.session.flush()
+        self.repo.audit("salary_grades.update", grade, self.request_id, values)
+        return grade
+
+    def delete_grade(self, company_id, grade_id):
+        self.repo.company(company_id, "manage")
+        grade = self.repo.same_company(m.SalaryGrade, grade_id, company_id)
+        self.repo.audit("salary_grades.delete", grade, self.request_id, ["id"])
+        self.repo.session.delete(grade)
+        self.repo.session.flush()
+
+    def patch_weight(self, company_id, weight_id, data):
+        self.repo.company(company_id, "manage")
+        weight = self.repo.same_company(m.ScoringWeight, weight_id, company_id)
+        values = data.model_dump(exclude_unset=True)
+        current = WeightCreate.model_validate(weight).model_dump()
+        try:
+            WeightCreate.model_validate(current | values)
+        except ValidationError as exc:
+            raise AppError(422, "INVALID_UPDATE", "Update makes weight fields invalid") from exc
+        if values.get("job_position_id"):
+            self.repo.reference(m.JobPosition, values["job_position_id"])
+        for field, value in values.items():
+            setattr(weight, field, value)
+        self.repo.session.flush()
+        self.repo.audit("scoring_weights.update", weight, self.request_id, values)
+        return weight
+
+    def delete_weight(self, company_id, weight_id):
+        self.repo.company(company_id, "manage")
+        weight = self.repo.same_company(m.ScoringWeight, weight_id, company_id)
+        self.repo.audit("scoring_weights.delete", weight, self.request_id, ["id"])
+        self.repo.session.delete(weight)
+        self.repo.session.flush()
 
     def _employee_references(self, data):
         self.repo.same_company(m.CompanyLocation, data.location_id, data.company_id)
@@ -155,6 +288,65 @@ class CatalogService:
         if model == m.EmployeeSalary and data.effective_date < employee.join_date:
             raise AppError(422, "INVALID_PERIOD", "Salary cannot precede employment")
         return self._create(model, values, f"{model.__tablename__}.create")
+
+    def _employee_history_record(self, model, employee_id, record_id):
+        employee = self.repo.owned(m.Employee, employee_id, "write")
+        record = self.repo.owned(model, record_id, "write")
+        if record.company_id != employee.company_id or record.employee_id != employee.id:
+            raise AppError(404, "NOT_FOUND", "Record not found")
+        return employee, record
+
+    def patch_salary(self, employee_id, salary_id, data):
+        employee, salary = self._employee_history_record(
+            m.EmployeeSalary, employee_id, salary_id
+        )
+        values = data.model_dump(exclude_unset=True)
+        current = SalaryCreate.model_validate(salary).model_dump()
+        try:
+            merged = SalaryCreate.model_validate(current | values)
+        except ValidationError as exc:
+            raise AppError(422, "INVALID_UPDATE", "Update makes salary fields invalid") from exc
+        if merged.effective_date < employee.join_date:
+            raise AppError(422, "INVALID_PERIOD", "Salary cannot precede employment")
+        for field, value in values.items():
+            setattr(salary, field, value)
+        self.repo.session.flush()
+        self.repo.audit("employee_salaries.update", salary, self.request_id, values)
+        return salary
+
+    def delete_salary(self, employee_id, salary_id):
+        _, salary = self._employee_history_record(m.EmployeeSalary, employee_id, salary_id)
+        self.repo.audit("employee_salaries.delete", salary, self.request_id, ["id"])
+        self.repo.session.delete(salary)
+        self.repo.session.flush()
+
+    def patch_assessment(self, employee_id, assessment_id, data):
+        employee, assessment = self._employee_history_record(
+            m.EmployeeAssessment, employee_id, assessment_id
+        )
+        values = data.model_dump(exclude_unset=True)
+        current = AssessmentCreate.model_validate(assessment).model_dump()
+        try:
+            merged = AssessmentCreate.model_validate(current | values)
+        except ValidationError as exc:
+            raise AppError(
+                422, "INVALID_UPDATE", "Update makes assessment fields invalid"
+            ) from exc
+        if merged.period_start < employee.join_date:
+            raise AppError(422, "INVALID_PERIOD", "Assessment cannot precede employment")
+        for field, value in values.items():
+            setattr(assessment, field, value)
+        self.repo.session.flush()
+        self.repo.audit("employee_assessments.update", assessment, self.request_id, values)
+        return assessment
+
+    def delete_assessment(self, employee_id, assessment_id):
+        _, assessment = self._employee_history_record(
+            m.EmployeeAssessment, employee_id, assessment_id
+        )
+        self.repo.audit("employee_assessments.delete", assessment, self.request_id, ["id"])
+        self.repo.session.delete(assessment)
+        self.repo.session.flush()
 
     def create_master(self, model, data):
         self.repo.platform_superadmin()

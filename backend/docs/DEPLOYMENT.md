@@ -67,11 +67,10 @@ to pass credentials separately in a production secret configuration.
   `RUNTIME_DB_ROLE` with `RUNTIME_DB_PASSWORD`. PostgreSQL only runs init scripts on an empty data
   directory.
 - The `migrate` service then applies migrations and runs `scripts/provision_runtime.py`, which is
-  idempotent: it updates the password when provided and reapplies least-privilege grants to existing
-  tables. Run this script after every future migration that changes tables or mutable columns; update
-  `MUTABLE_COLUMNS`/`APPEND_ONLY` lists in the script for any new table.
-- The API uses only the runtime role; it cannot run migrations, delete rows, or alter protected
-  columns. See `SECURITY.md`.
+  idempotent: it updates the password when provided and reapplies runtime grants to existing tables.
+  Run this script after every future migration that changes tables or permissions.
+- The API uses only the runtime role; it cannot run migrations, truncate tables, or execute DDL.
+  `audit_logs` remains protected from update/delete. See `SECURITY.md`.
 
 ## Production topology and configuration
 
@@ -139,10 +138,9 @@ Restore drill runbook (restore into a **new** database, never over the live data
 6. Record achieved RPO/RTO and resolve discrepancies before switching production traffic. Never point
    production at a restored copy without a deliberate cutover plan.
 
-Because history tables are append-only, a partial record correction is not an in-place SQL update.
-Plan corrections through a new effective-dated row or an approved owner procedure and audit it. Data
-retention/deletion timelines under UU PDP are unresolved (`OPEN_DECISIONS.md`); do not delete audit or
-history rows ad hoc.
+Application history rows can be corrected or deleted through the API, but `audit_logs` must remain
+immutable. Data retention/deletion timelines under UU PDP are unresolved (`OPEN_DECISIONS.md`); do
+not delete audit rows ad hoc.
 
 ## Migrations and upgrades
 

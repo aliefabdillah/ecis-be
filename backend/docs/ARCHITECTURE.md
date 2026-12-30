@@ -56,16 +56,11 @@ Key invariants:
 - Check constraints exist both in Pydantic and PostgreSQL: score ranges, non-negative money, weight
   totals = 100, percentile ordering, band ordering, effective date ordering, role/status enums,
   synthetic references cannot be `VERIFIED`, approval enum values, positive benchmark `sample_size`.
-- Domain protection is also enforced in SQL: append-only tables have `BEFORE UPDATE OR DELETE`
-  triggers; recommendation updates are limited to finalization (`saved_at` set and `version = old+1`)
-  while unsaved, and are impossible once saved or on delete.
-- Append-only/history tables: `company_locations`, `company_financials`, `compensation_policies`,
-  `salary_grades`, `employee_assessments`, `employee_salaries`, `scoring_weights`,
-  `regional_minimum_wages`, `salary_benchmarks`, `wage_rules`, `audit_logs`, `regions`, `industries`,
-  `job_positions`, `job_levels`.
-- Mutable tables: `companies`, `employees`, `memberships` (optimistic `version`), `users.active`
-  (runtime role can update only `active`; `password_hash` is set on insert and reset only by the
-  owner-run CLI), `salary_recommendations` (finalization only), `idempotency_records.response`.
+- Domain protection is enforced by API validation and tenant checks. `audit_logs` alone has a
+  `BEFORE UPDATE OR DELETE` trigger; all other application tables are editable by the runtime role.
+  Recommendation finalization rules remain enforced by the API service.
+- `audit_logs` is the only append-only table. All other application tables support controlled
+  update/delete operations, subject to the resource API's validation and permissions.
 
 ### Effective dating
 
@@ -78,11 +73,9 @@ financial periods cover the date unless `financial_period_id` is supplied.
 
 ### History correction limitation
 
-History/reference rows are append-only by design: the API exposes creation/list only and PostgreSQL
-triggers reject `UPDATE`/`DELETE`. Consequently there is no API workflow to edit or void an already
-recorded assessment, salary, financial period, policy or audit row; corrections require a new row with
-a distinct effective key (e.g. new effective date) or an explicitly approved database-owner procedure.
-A correction/void workflow is an open decision (`OPEN_DECISIONS.md`).
+History/reference rows can be edited or deleted through their resource APIs. `audit_logs` remains
+immutable and is the record of those mutations. Foreign-key and business validation still prevent
+deleting records that are referenced by active rows.
 
 ## Recommendation engine
 

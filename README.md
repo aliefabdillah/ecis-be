@@ -14,7 +14,7 @@ unverified references cannot produce a `READY` recommendation.
 | Requirement | Summary |
 |---|---|
 | BE-01 Auth/RBAC | Local username/password login, scrypt password hashes, HS256 bearer tokens, `ADMIN`/`HR`/`STAKEHOLDER` capabilities, active membership checks |
-| BE-02 Company CRUD | Company profile, optimistic `version`, locations, append-only financial history, Decimal metrics |
+| BE-02 Company CRUD | Company profile, optimistic `version`, editable locations/financial periods, Decimal metrics |
 | BE-03 Master wages | Regions, industries, positions, levels, minimum wages and wage rules with date/region/sector filters |
 | BE-04 Financial metrics | Exact `Decimal` calculations, `null` on zero denominators, negative profit/cash flow supported |
 | BE-05 Employee CRUD | Tenant-unique employee code, tenant-safe location/grade references, versioned edits |
@@ -22,7 +22,7 @@ unverified references cannot produce a `READY` recommendation.
 | BE-07 Benchmark | Only verified, non-synthetic, context-matched P25/P75 pairs; ambiguity is reported, never guessed |
 | BE-08 Engine | Deterministic scoring, fair range intersection, approved linear placement, conservative statuses |
 | BE-09 Simulation | Snapshot-based run-rate and effective-period deltas, batch cumulative impact, budget warnings, no salary writes |
-| BE-10 History | Authoritative input snapshots, idempotent generate/save, optimistic finalization, immutable saved snapshots |
+| BE-10 History | Authoritative input snapshots, editable application history, idempotent generate/save, optimistic finalization |
 | BE-11 Audit | Transactional audit rows with actor, time, entity, request ID, field names, version and reason; no salary amounts |
 
 Excluded from MVP: frontend, payroll processing, automatic salary changes/approval, trained ML, HRIS
@@ -72,7 +72,7 @@ Runtime only: `pip install --require-hashes -r requirements.lock`.
 $env:DATABASE_URL = "postgresql+psycopg://ecis_owner:<password>@localhost:5432/ecis"
 $env:AUTH_JWT_SECRET = "<at-least-32-byte-random-secret>"
 .\.venv\Scripts\python.exe -m alembic upgrade head
-# Create/grant the least-privilege runtime role (connects with DATABASE_URL as owner)
+# Create/grant the runtime role (connects with DATABASE_URL as owner)
 $env:RUNTIME_DB_ROLE = "ecis_app"; $env:RUNTIME_DB_PASSWORD = "<runtime-password>"
 .\.venv\Scripts\python.exe scripts/provision_runtime.py
 # Create the first platform administrator explicitly (interactive password prompt, no default password)
@@ -114,7 +114,7 @@ Environment variables (see `backend/app/core/config.py`):
 | Variable | Default | Notes |
 |---|---|---|
 | `ENVIRONMENT` | `development` | `development`, `test`, `production`; production enables strict validation and hides docs |
-| `DATABASE_URL` | placeholder | SQLAlchemy URL; use the least-privilege runtime role for the API |
+| `DATABASE_URL` | placeholder | SQLAlchemy URL; use the runtime role for the API |
 | `AUTH_JWT_SECRET` | development-only placeholder | At least 32 bytes; signs local access tokens; use a unique secret in production |
 | `AUTH_TOKEN_TTL_MINUTES` | `480` | Local access-token lifetime, 1-10080 minutes |
 | `CORS_ORIGINS` | `[]` | JSON list of explicit HTTP(S) origins; wildcards rejected |

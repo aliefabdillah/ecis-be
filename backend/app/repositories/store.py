@@ -162,7 +162,7 @@ class Repository:
                 statement = statement.where(getattr(model, name) == value)
         return self._page(statement, model, limit, offset)
 
-    def master_page(self, model, limit, offset, as_of=None, **filters):
+    def master_page(self, model, limit, offset, as_of=None, alphabetical=False, **filters):
         statement = select(model)
         for name, value in filters.items():
             if value is not None:
@@ -172,13 +172,18 @@ class Repository:
                 model.effective_start <= as_of,
                 or_(model.effective_end.is_(None), model.effective_end >= as_of),
             )
-        return self._page(statement, model, limit, offset)
+        return self._page(statement, model, limit, offset, alphabetical=alphabetical)
 
-    def _page(self, statement, model, limit, offset):
+    def _page(self, statement, model, limit, offset, alphabetical=False):
         count = self.session.scalar(select(func.count()).select_from(statement.subquery()))
+        ordering = (
+            (func.lower(model.name), model.code, model.id)
+            if alphabetical
+            else (model.created_at.desc(), model.id)
+        )
         items = list(
             self.session.scalars(
-                statement.order_by(model.created_at.desc(), model.id).limit(limit).offset(offset)
+                statement.order_by(*ordering).limit(limit).offset(offset)
             )
         )
         return {"items": items, "total": count, "limit": limit, "offset": offset}

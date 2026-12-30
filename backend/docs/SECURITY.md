@@ -77,9 +77,9 @@ infrastructure or human review. Implemented controls are covered by automated te
 - Audit rows are written in the same transaction as the mutation with actor, company, action, entity,
   request ID, entity version and optional reason, plus **field names only**. No values or salary
   amounts are stored in `audit_logs`.
-- History/reference rows are append-only by PostgreSQL triggers; saved recommendation snapshots
-  cannot be updated or deleted, and unsaved drafts can only be finalized once. This preserves the
-  evidence behind decisions even if current master data changes later.
+- All application rows except `audit_logs` can be updated or deleted by the runtime role. The API
+  still validates ownership and business rules, while `audit_logs` remains transactionally written
+  and immutable.
 - `Idempotency-Key` records are scoped by `(company_id, actor_id, operation, key)` and include a
   request hash. Reuse with a different request returns `409 IDEMPOTENCY_CONFLICT`.
 - CORS uses an explicit origin allowlist (wildcards rejected), and `TrustedHostMiddleware` uses an
@@ -91,23 +91,17 @@ infrastructure or human review. Implemented controls are covered by automated te
   replicas, client-IP trust if deployed behind another proxy/load balancer, and WAF/DDoS protection.
   HTTP direct to uvicorn does not have the edge limit.
 
-## Database least privilege
+## Database runtime privileges
 
 - Migrations and owner-only provisioning connect with the schema owner (`DATABASE_URL`). The API
   should connect with a separate login role created by `scripts/provision_runtime.py` (or
   `deploy/postgres/01-runtime-role.sh` plus the provisioning script).
-- `provision_runtime.py` revokes `PUBLIC` database privileges and `CREATE` on `public`, grants only
-  `CONNECT`/`USAGE`, and grants:
-  - `SELECT, INSERT` plus column-level `UPDATE` only on mutable API columns for `users`, `companies`,
-    `memberships`, `employees`, `salary_recommendations` and `idempotency_records`;
-  - `SELECT, INSERT` only for append-only tables;
-  - `SELECT` only on `alembic_version`.
-- No `DELETE`, `TRUNCATE`, DDL, trigger, sequence, or schema-owner rights are granted. Privileges are
-  verified by integration tests against a disposable PostgreSQL role, including API login and flow
-  through generate/save/simulate/company update/financial create/user provisioning while connecting as
-  that restricted role. Tests also confirm denial of `DELETE`, `TRUNCATE`, `CREATE/ALTER/DROP`, and
-  UPDATE of protected columns such as `users.is_platform_admin`, `users.password_hash`, financial
-  amounts, or recommendation output.
+- `provision_runtime.py` revokes `PUBLIC` database privileges and `CREATE` on `public`, grants
+  `CONNECT`/`USAGE`, and grants `SELECT, INSERT, UPDATE, DELETE` on every application table except
+  `audit_logs`. `audit_logs` receives only `SELECT, INSERT`; `alembic_version` receives only
+  `SELECT`.
+- The runtime role still has no `TRUNCATE`, DDL, trigger, sequence, or schema-owner rights.
+  Integration tests verify the editable-table grants and the protected `audit_logs` table.
 - **Operational note:** grants are applied to the tables/columns present when the script runs. Run it
   after every migration; a future migration that adds tables or mutable columns must update
   `provision_runtime.py` before the API can use them.

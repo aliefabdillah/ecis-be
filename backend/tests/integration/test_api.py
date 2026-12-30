@@ -4,7 +4,6 @@ from uuid import uuid4
 
 import pytest
 from sqlalchemy import func, select, text
-from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.models import entities as m
@@ -152,6 +151,167 @@ def test_financial_metrics_and_history(client, auth):
     assert zero["remaining_payroll_budget"] == "-1200.00"
     history = client.get(f"{PREFIX}/companies/{company_id}/financials", headers=auth).json()
     assert history["total"] == 2
+    financial_id = response.json()["id"]
+    updated = client.patch(
+        f"{PREFIX}/companies/{company_id}/financials/{financial_id}",
+        headers=auth,
+        json={"annual_revenue": "200.00"},
+    )
+    assert updated.status_code == 200, updated.text
+    assert updated.json()["annual_revenue"] == "200.00"
+    deleted = client.delete(
+        f"{PREFIX}/companies/{company_id}/financials/{financial_id}", headers=auth
+    )
+    assert deleted.status_code == 204
+    assert (
+        client.get(f"{PREFIX}/companies/{company_id}/financials", headers=auth).json()["total"] == 1
+    )
+    assert (
+        client.get(
+            f"{PREFIX}/companies/{company_id}/metrics?as_of_date=2027-01-01", headers=auth
+        ).status_code
+        == 404
+    )
+
+
+def test_compensation_policy_edit_and_delete(client, auth):
+    company_id = seed_id("company")
+    created = client.post(
+        f"{PREFIX}/companies/{company_id}/compensation-policies",
+        headers=auth,
+        json={
+            "lower_percentile": "25",
+            "upper_percentile": "75",
+            "review_cycle": "Annual",
+            "rule_version": "API-POLICY-EDIT",
+            "effective_start": "2027-01-01",
+        },
+    )
+    assert created.status_code == 201, created.text
+    policy_id = created.json()["id"]
+    path = f"{PREFIX}/companies/{company_id}/compensation-policies/{policy_id}"
+
+    updated = client.patch(path, headers=auth, json={"upper_percentile": "80"})
+    assert updated.status_code == 200, updated.text
+    assert updated.json()["upper_percentile"] == "80"
+
+    deleted = client.delete(path, headers=auth)
+    assert deleted.status_code == 204
+    policies = client.get(
+        f"{PREFIX}/companies/{company_id}/compensation-policies", headers=auth
+    ).json()
+    assert all(policy["id"] != policy_id for policy in policies["items"])
+
+
+def test_edit_and_delete_company_and_employee_history(client, auth):
+    company_id = seed_id("company")
+    location = client.post(
+        f"{PREFIX}/companies/{company_id}/locations",
+        headers=auth,
+        json={
+            "province_id": str(seed_id("province")),
+            "city_id": str(seed_id("city")),
+            "name": "Editable office",
+            "work_mode": "HYBRID",
+        },
+    )
+    assert location.status_code == 201, location.text
+    location_id = location.json()["id"]
+    location_path = f"{PREFIX}/companies/{company_id}/locations/{location_id}"
+    assert client.patch(location_path, headers=auth, json={"name": "Updated office"}).status_code == 200
+    assert client.delete(location_path, headers=auth).status_code == 204
+
+    grade = client.post(
+        f"{PREFIX}/companies/{company_id}/salary-grades",
+        headers=auth,
+        json={
+            "code": "API-GRADE-EDIT",
+            "job_position_id": str(seed_id("position")),
+            "job_level_id": str(seed_id("level")),
+            "minimum": "7000000",
+            "midpoint": "9000000",
+            "maximum": "11000000",
+            "effective_start": "2027-01-01",
+        },
+    )
+    assert grade.status_code == 201, grade.text
+    grade_path = (
+        f"{PREFIX}/companies/{company_id}/salary-grades/{grade.json()['id']}"
+    )
+    assert (
+        client.patch(grade_path, headers=auth, json={"minimum": "8000000"}).status_code
+        == 200
+    )
+    assert client.delete(grade_path, headers=auth).status_code == 204
+
+    weight = client.post(
+        f"{PREFIX}/companies/{company_id}/scoring-weights",
+        headers=auth,
+        json={
+            "job_position_id": str(seed_id("position")),
+            "weight_version": "API-WEIGHT-EDIT",
+            "rubric_version": "API-RUBRIC-EDIT",
+            "performance": "30",
+            "competency": "25",
+            "responsibility": "20",
+            "experience": "15",
+            "contribution": "10",
+            "effective_start": "2027-01-01",
+        },
+    )
+    assert weight.status_code == 201, weight.text
+    weight_path = (
+        f"{PREFIX}/companies/{company_id}/scoring-weights/{weight.json()['id']}"
+    )
+    updated_weight = client.patch(
+        weight_path,
+        headers=auth,
+        json={"performance": "35", "contribution": "5"},
+    )
+    assert updated_weight.status_code == 200, updated_weight.text
+    assert client.delete(weight_path, headers=auth).status_code == 204
+
+    employee_id = seed_id("employee")
+    assessment = client.post(
+        f"{PREFIX}/employees/{employee_id}/assessments",
+        headers=auth,
+        json={
+            "period_start": "2027-01-01",
+            "period_end": "2027-12-31",
+            "performance": "80",
+            "competency": "80",
+            "responsibility": "80",
+            "experience": "80",
+            "contribution": "80",
+            "rubric_version": "API-ASSESSMENT-EDIT",
+            "evidence": "Assessment evidence",
+        },
+    )
+    assert assessment.status_code == 201, assessment.text
+    assessment_path = (
+        f"{PREFIX}/employees/{employee_id}/assessments/{assessment.json()['id']}"
+    )
+    assert (
+        client.patch(assessment_path, headers=auth, json={"performance": "90"}).status_code
+        == 200
+    )
+    assert client.delete(assessment_path, headers=auth).status_code == 204
+
+    salary = client.post(
+        f"{PREFIX}/employees/{employee_id}/salaries",
+        headers=auth,
+        json={
+            "effective_date": "2027-01-01",
+            "basic_salary": "8000000",
+        },
+    )
+    assert salary.status_code == 201, salary.text
+    salary_path = f"{PREFIX}/employees/{employee_id}/salaries/{salary.json()['id']}"
+    assert (
+        client.patch(salary_path, headers=auth, json={"basic_salary": "8500000"}).status_code
+        == 200
+    )
+    assert client.delete(salary_path, headers=auth).status_code == 204
 
 
 def test_local_login(client):
@@ -336,7 +496,7 @@ def test_simulation_is_delta_and_has_no_salary_write(client, auth, db):
         assert str(session.get(m.EmployeeSalary, seed_id("salary")).basic_salary) == "7500000.00"
 
 
-def test_snapshot_finalization_immutability_and_audit(client, auth, db):
+def test_snapshot_finalization_and_audit(client, auth, db):
     recommendation = generate(client, auth)
     path = f"{PREFIX}/recommendations/{recommendation['id']}"
     headers = auth | {"Idempotency-Key": "save-key"}
@@ -356,7 +516,7 @@ def test_snapshot_finalization_immutability_and_audit(client, auth, db):
         json={"version": 1, "name": "Changed"},
     )
     assert client.get(path, headers=auth).json() == saved.json()
-    with Session(db) as session, pytest.raises(IntegrityError):
+    with Session(db) as session:
         session.execute(
             text("UPDATE salary_recommendations SET output = '{}'::jsonb WHERE id = :id"),
             {"id": recommendation["id"]},
