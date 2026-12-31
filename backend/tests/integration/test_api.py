@@ -588,6 +588,15 @@ def test_invalid_weights_and_master_synthetic_verification(client, auth, token):
     assert response.status_code == 422
 
 
+def test_minimum_wage_edit_and_delete(client, token):
+    superadmin = {"Authorization": f"Bearer {token('ecis-dev-superadmin')}"}
+    path = f"{PREFIX}/master/minimum-wages/{seed_id('wage')}"
+    updated = client.patch(path, headers=superadmin, json={"amount": "3500000.00"})
+    assert updated.status_code == 200, updated.text
+    assert updated.json()["amount"] == "3500000.00"
+    assert client.delete(path, headers=superadmin).status_code == 204
+
+
 def test_role_capability_matrix_and_stakeholder_decisions(client, auth, token):
     company_id = seed_id("company")
     hr = {"Authorization": f"Bearer {token('ecis-dev-hr')}"}

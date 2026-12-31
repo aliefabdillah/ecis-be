@@ -17,6 +17,7 @@ from app.schemas.company import (
     PolicyCreate,
 )
 from app.schemas.employee import AssessmentCreate, EmployeeCreate, SalaryCreate, WeightCreate
+from app.schemas.master_data import WageCreate
 
 
 class CatalogService:
@@ -346,6 +347,37 @@ class CatalogService:
         )
         self.repo.audit("employee_assessments.delete", assessment, self.request_id, ["id"])
         self.repo.session.delete(assessment)
+        self.repo.session.flush()
+
+    def patch_wage(self, wage_id, data):
+        self.repo.platform_superadmin()
+        wage = self.repo.reference(m.RegionalMinimumWage, wage_id)
+        values = data.model_dump(exclude_unset=True)
+        current = WageCreate.model_validate(wage).model_dump()
+        try:
+            merged = WageCreate.model_validate(current | values)
+        except ValidationError as exc:
+            raise AppError(422, "INVALID_UPDATE", "Update makes wage fields invalid") from exc
+        region = self.repo.reference(m.Region, merged.region_id)
+        if region.synthetic and merged.verification_status == "VERIFIED":
+            raise AppError(
+                422,
+                "SYNTHETIC_REFERENCE",
+                "A synthetic region cannot support verified references",
+            )
+        for field, value in values.items():
+            if field == "source_url":
+                value = str(value)
+            setattr(wage, field, value)
+        self.repo.session.flush()
+        self.repo.audit("regional_minimum_wages.update", wage, self.request_id, values)
+        return wage
+
+    def delete_wage(self, wage_id):
+        self.repo.platform_superadmin()
+        wage = self.repo.reference(m.RegionalMinimumWage, wage_id)
+        self.repo.audit("regional_minimum_wages.delete", wage, self.request_id, ["id"])
+        self.repo.session.delete(wage)
         self.repo.session.flush()
 
     def create_master(self, model, data):

@@ -1,3 +1,4 @@
+from datetime import date
 from decimal import Decimal
 from typing import Literal
 from uuid import UUID
@@ -62,6 +63,20 @@ class WageCreate(Reference):
     year: int = Field(ge=1900, le=9999)
     source_url: HttpUrl
     source_version: Code
+
+
+class WagePatch(Schema):
+    effective_start: date | None = None
+    effective_end: date | None = None
+    verification_status: Literal["UNVERIFIED", "VERIFIED"] | None = None
+    synthetic: bool | None = None
+    region_id: UUID | None = None
+    sector: Code | None = None
+    type: Literal["UMP", "UMK", "UMSK"] | None = None
+    amount: NonnegativeMoney | None = None
+    year: int | None = Field(default=None, ge=1900, le=9999)
+    source_url: HttpUrl | None = None
+    source_version: Code | None = None
 
 
 class WageOut(WageCreate, RecordOut):

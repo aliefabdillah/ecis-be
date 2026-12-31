@@ -15,6 +15,7 @@ from app.schemas.master_data import (
     RegionOut,
     WageCreate,
     WageOut,
+    WagePatch,
     WageRuleCreate,
     WageRuleOut,
 )
@@ -95,6 +96,16 @@ def wages(
 @router.post("/minimum-wages", response_model=WageOut, status_code=201)
 def create_wage(data: WageCreate, repo: Repo, request: Request):
     return CatalogService(repo, request.state.request_id).create_master(m.RegionalMinimumWage, data)
+
+
+@router.patch("/minimum-wages/{wage_id}", response_model=WageOut)
+def update_wage(wage_id: UUID, data: WagePatch, repo: Repo, request: Request):
+    return CatalogService(repo, request.state.request_id).patch_wage(wage_id, data)
+
+
+@router.delete("/minimum-wages/{wage_id}", status_code=204)
+def delete_wage(wage_id: UUID, repo: Repo, request: Request):
+    CatalogService(repo, request.state.request_id).delete_wage(wage_id)
 
 
 @router.get("/salary-benchmarks", response_model=Page[BenchmarkOut], deprecated=True)
