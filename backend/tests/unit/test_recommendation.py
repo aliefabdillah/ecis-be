@@ -224,6 +224,22 @@ def test_deterministic_approved_recommendation(inputs):
     assert before == inputs.model_dump_json()
 
 
+def test_grade_midpoint_does_not_require_assessment_or_weights(inputs):
+    grade_only = inputs.model_copy(
+        update={"assessment": None, "placement_basis": "GRADE_MIDPOINT", "weights": []}
+    )
+
+    result = recommend(grade_only, "b" * 64)
+
+    assert result.status == "READY"
+    assert result.placement_basis == "GRADE_MIDPOINT"
+    assert result.score is None
+    assert result.breakdown == []
+    assert result.weight_version is None
+    assert result.recommended_salary == D("9000000.00")
+    assert "SCORING_WEIGHTS_MISSING" not in result.warnings
+
+
 def test_draft_placement_has_range_without_amount(inputs):
     inputs.policies[0].placement_status = "DRAFT"
     result = recommend(inputs, "a" * 64)

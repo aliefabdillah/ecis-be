@@ -45,13 +45,17 @@ class RecommendationService:
     def load_inputs(self, request):
         company = self.repo.company(request.company_id, "analyze")
         employee = self.repo.same_company(m.Employee, request.employee_id, company.id)
-        assessment = self.repo.same_company(m.EmployeeAssessment, request.assessment_id, company.id)
+        assessment = (
+            self.repo.same_company(m.EmployeeAssessment, request.assessment_id, company.id)
+            if request.assessment_id
+            else None
+        )
         financial = self.repo.same_company(
             m.CompanyFinancial, request.financial_period_id, company.id
         )
-        if assessment.employee_id != employee.id:
+        if assessment and assessment.employee_id != employee.id:
             raise AppError(422, "INVALID_ASSESSMENT", "Assessment belongs to another employee")
-        if assessment.period_end > request.as_of_date:
+        if assessment and assessment.period_end > request.as_of_date:
             raise AppError(
                 422, "INVALID_PERIOD", "Assessment must be complete at the analysis date"
             )
@@ -69,13 +73,15 @@ class RecommendationService:
         policies = self.repo.effective(
             m.CompensationPolicy, request.as_of_date, company_id=company.id
         )
-        weights = self.repo.effective(
-            m.ScoringWeight,
-            request.as_of_date,
-            company_id=company.id,
-            job_position_id=employee.job_position_id,
-            rubric_version=assessment.rubric_version,
-        )
+        weights = []
+        if request.placement_basis == "ASSESSMENT":
+            weights = self.repo.effective(
+                m.ScoringWeight,
+                request.as_of_date,
+                company_id=company.id,
+                job_position_id=employee.job_position_id,
+                rubric_version=assessment.rubric_version,
+            )
         rules = [
             self.repo.reference(m.WageRule, rule_id)
             for rule_id in sorted({p.wage_rule_id for p in policies if p.wage_rule_id})
@@ -97,7 +103,8 @@ class RecommendationService:
             employee=EmployeeOut.model_validate(employee),
             location=LocationOut.model_validate(location),
             financial=FinancialOut.model_validate(financial),
-            assessment=AssessmentOut.model_validate(assessment),
+            assessment=AssessmentOut.model_validate(assessment) if assessment else None,
+            placement_basis=request.placement_basis,
             salary=SalaryOut.model_validate(salary) if salary else None,
             grade=GradeOut.model_validate(grade) if grade else None,
             policies=[PolicyOut.model_validate(p) for p in policies],

@@ -536,6 +536,27 @@ def test_generate_rejects_foreign_financial(client, auth):
     assert result.status_code == 422
 
 
+def test_generate_grade_midpoint_without_assessment(client, auth):
+    payload = {key: value for key, value in context().items() if key != "assessment_id"}
+    payload["placement_basis"] = "GRADE_MIDPOINT"
+    version = client.post(f"{PREFIX}/recommendations/input-version", headers=auth, json=payload)
+    assert version.status_code == 200, version.text
+    payload |= version.json()
+
+    result = client.post(
+        f"{PREFIX}/recommendations/generate",
+        headers=auth | {"Idempotency-Key": "grade-midpoint-generate"},
+        json=payload,
+    )
+
+    assert result.status_code == 201, result.text
+    output = result.json()
+    assert output["placement_basis"] == "GRADE_MIDPOINT"
+    assert output["score"] is None
+    assert output["weight_version"] is None
+    assert "SCORING_WEIGHTS_MISSING" not in output["warnings"]
+
+
 def test_concurrent_idempotency(client, auth, db):
     payload = generate_request(client, auth)
     headers = auth | {"Idempotency-Key": "concurrent"}

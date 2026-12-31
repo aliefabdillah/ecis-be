@@ -8,13 +8,22 @@ from pydantic import Field, model_validator
 from app.schemas.common import CalculatedMoney, Money, NonnegativeMoney, Schema
 from app.schemas.employee import ScorePart
 
+PlacementBasis = Literal["ASSESSMENT", "GRADE_MIDPOINT"]
+
 
 class GenerateContext(Schema):
     company_id: UUID
     employee_id: UUID
-    assessment_id: UUID
+    assessment_id: UUID | None = None
     as_of_date: date
     financial_period_id: UUID
+    placement_basis: PlacementBasis = "ASSESSMENT"
+
+    @model_validator(mode="after")
+    def assessment_required_for_basis(self):
+        if self.placement_basis == "ASSESSMENT" and self.assessment_id is None:
+            raise ValueError("assessment_id is required for ASSESSMENT placement")
+        return self
 
 
 class GenerateRequest(GenerateContext):
@@ -56,6 +65,7 @@ class FinancialImpact(Schema):
 
 
 class RecommendationResult(Schema):
+    placement_basis: PlacementBasis = "ASSESSMENT"
     score: Decimal | None = None
     breakdown: list[ScorePart] = Field(default_factory=list)
     market_range: SalaryRange | None = None

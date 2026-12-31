@@ -11,9 +11,14 @@ from app.schemas.common import Schema
 from app.schemas.company import CompanyOut, FinancialOut, GradeOut, LocationOut, PolicyOut
 from app.schemas.employee import AssessmentOut, Criteria, EmployeeOut, SalaryOut, WeightOut
 from app.schemas.master_data import BenchmarkOut, WageOut, WageRuleOut
-from app.schemas.recommendation import RecommendationResult, SalaryRange, SourceRef
+from app.schemas.recommendation import (
+    PlacementBasis,
+    RecommendationResult,
+    SalaryRange,
+    SourceRef,
+)
 
-ENGINE_VERSION = "ecis-rules-0.2.0"
+ENGINE_VERSION = "ecis-rules-0.3.0"
 
 
 class EngineInput(Schema):
@@ -22,7 +27,8 @@ class EngineInput(Schema):
     employee: EmployeeOut
     location: LocationOut
     financial: FinancialOut
-    assessment: AssessmentOut
+    assessment: AssessmentOut | None = None
+    placement_basis: PlacementBasis = "ASSESSMENT"
     salary: SalaryOut | None
     grade: GradeOut | None
     policies: list[PolicyOut]
@@ -57,7 +63,10 @@ def recommend(inputs: EngineInput, input_version: str) -> RecommendationResult:
 
 def _recommend(i: EngineInput, input_version: str) -> RecommendationResult:
     result = RecommendationResult(
-        engine_version=ENGINE_VERSION, input_version=input_version, status="REVIEW_REQUIRED"
+        engine_version=ENGINE_VERSION,
+        input_version=input_version,
+        placement_basis=i.placement_basis,
+        status="REVIEW_REQUIRED",
     )
     missing = []
     conflicts = []
@@ -66,35 +75,40 @@ def _recommend(i: EngineInput, input_version: str) -> RecommendationResult:
         source("employee", i.employee, i.employee.version),
         source("location", i.location),
         source("financial", i.financial),
-        source("assessment", i.assessment, i.assessment.rubric_version),
     ]
+    if i.assessment:
+        result.source_refs.append(source("assessment", i.assessment, i.assessment.rubric_version))
     policies = [p for p in i.policies if active(p, i.as_of_date)]
     policy = policies[0] if len(policies) == 1 else None
     if not policies:
         missing.append("COMPENSATION_POLICY_MISSING")
     elif policy is None:
         conflicts.append("COMPENSATION_POLICY_AMBIGUOUS")
-    weights = [
-        w
-        for w in i.weights
-        if active(w, i.as_of_date)
-        and w.job_position_id == i.employee.job_position_id
-        and w.rubric_version == i.assessment.rubric_version
-    ]
-    weight = weights[0] if len(weights) == 1 else None
-    if not weights:
-        missing.append("SCORING_WEIGHTS_MISSING")
-    elif weight is None:
-        conflicts.append("SCORING_WEIGHTS_AMBIGUOUS")
-    else:
-        scores = Criteria.model_validate(i.assessment, from_attributes=True)
-        values = Criteria.model_validate(weight, from_attributes=True)
-        scored = calculate_score(scores, values)
-        result.score, result.breakdown = scored.score, scored.breakdown
-        result.weight_version = weight.weight_version
-        result.source_refs.append(source("weights", weight, weight.weight_version))
-        if weight.approval_status != "APPROVED":
-            conflicts.append("SCORING_RULE_UNAPPROVED")
+    if i.placement_basis == "ASSESSMENT":
+        if i.assessment is None:
+            missing.append("ASSESSMENT_MISSING")
+        else:
+            weights = [
+                w
+                for w in i.weights
+                if active(w, i.as_of_date)
+                and w.job_position_id == i.employee.job_position_id
+                and w.rubric_version == i.assessment.rubric_version
+            ]
+            weight = weights[0] if len(weights) == 1 else None
+            if not weights:
+                missing.append("SCORING_WEIGHTS_MISSING")
+            elif weight is None:
+                conflicts.append("SCORING_WEIGHTS_AMBIGUOUS")
+            else:
+                scores = Criteria.model_validate(i.assessment, from_attributes=True)
+                values = Criteria.model_validate(weight, from_attributes=True)
+                scored = calculate_score(scores, values)
+                result.score, result.breakdown = scored.score, scored.breakdown
+                result.weight_version = weight.weight_version
+                result.source_refs.append(source("weights", weight, weight.weight_version))
+                if weight.approval_status != "APPROVED":
+                    conflicts.append("SCORING_RULE_UNAPPROVED")
     if i.salary:
         result.current_salary = i.salary.basic_salary
         result.source_refs.append(source("salary", i.salary))
@@ -183,10 +197,14 @@ def _recommend(i: EngineInput, input_version: str) -> RecommendationResult:
         and policy
         and i.salary
         and result.fair_range
-        and result.score is not None
+        and grade
+        and (i.placement_basis == "GRADE_MIDPOINT" or result.score is not None)
     ):
         fair = result.fair_range
-        candidate = money(fair.minimum + result.score / 100 * (fair.maximum - fair.minimum))
+        if i.placement_basis == "GRADE_MIDPOINT":
+            candidate = money(max(fair.minimum, grade.midpoint))
+        else:
+            candidate = money(fair.minimum + result.score / 100 * (fair.maximum - fair.minimum))
         if candidate < i.salary.basic_salary:
             conflicts.append("AUTOMATIC_SALARY_REDUCTION_BLOCKED")
         else:
@@ -204,7 +222,11 @@ def _recommend(i: EngineInput, input_version: str) -> RecommendationResult:
                     conflicts.append("RAISE_PERCENTAGE_UNDEFINED_FOR_ZERO_SALARY")
                 elif result.gap / i.salary.basic_salary * 100 > policy.max_regular_raise_pct:
                     conflicts.append("REGULAR_RAISE_POLICY_EXCEEDED")
-            result.reasons.append("Approved linear placement within the validated fair band.")
+            result.reasons.append(
+                "Grade midpoint placement within the validated fair band."
+                if i.placement_basis == "GRADE_MIDPOINT"
+                else "Approved linear placement within the validated fair band."
+            )
     result.warnings = sorted(set(missing + conflicts))
     result.reasons.extend(
         [
